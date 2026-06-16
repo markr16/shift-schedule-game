@@ -1,0 +1,1216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Shift Scheduling Simulation</title>
+<style>
+/* ============================================================
+   GLOBAL STYLES
+   ============================================================ */
+* { margin: 0; padding: 0; box-sizing: border-box; }
+body {
+  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+  background: #0f1923;
+  color: #e0e0e0;
+  min-height: 100vh;
+}
+
+/* ============================================================
+   LAYOUT
+   ============================================================ */
+.game-container { max-width: 1280px; margin: 0 auto; padding: 16px; }
+.top-bar {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 12px 20px; background: linear-gradient(135deg, #1a2a3a, #243447);
+  border-radius: 12px; margin-bottom: 16px; border: 1px solid #2d4a5e;
+}
+.top-bar h1 { font-size: 1.4rem; color: #4fc3f7; letter-spacing: 1px; }
+.day-indicator {
+  font-size: 1.1rem; background: #4fc3f7; color: #0f1923;
+  padding: 6px 18px; border-radius: 20px; font-weight: 700;
+}
+.main-layout { display: grid; grid-template-columns: 1fr 320px; gap: 16px; }
+
+/* ============================================================
+   SCORE DASHBOARD
+   ============================================================ */
+.score-dashboard { display: flex; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
+.score-card {
+  flex: 1; min-width: 110px; background: #1a2a3a; border-radius: 10px;
+  padding: 12px 16px; text-align: center; border: 1px solid #2d4a5e;
+}
+.score-card .label { font-size: 0.75rem; color: #78909c; text-transform: uppercase; letter-spacing: 1px; }
+.score-card .value { font-size: 1.5rem; font-weight: 700; margin-top: 4px; }
+.score-card .value.good { color: #66bb6a; }
+.score-card .value.warn { color: #ffa726; }
+.score-card .value.bad { color: #ef5350; }
+
+/* ============================================================
+   DEMAND PANEL
+   ============================================================ */
+.demand-panel {
+  background: linear-gradient(135deg, #1a2a3a, #1e3345); border-radius: 12px;
+  padding: 16px; margin-bottom: 16px; border: 1px solid #2d4a5e;
+}
+.demand-panel h3 { color: #4fc3f7; margin-bottom: 10px; font-size: 0.95rem; }
+.demand-row { display: flex; gap: 12px; margin-bottom: 6px; }
+.demand-badge { padding: 6px 14px; border-radius: 8px; font-size: 0.85rem; font-weight: 600; }
+.demand-low { background: #1b5e20; color: #a5d6a7; }
+.demand-med { background: #e65100; color: #ffcc80; }
+.demand-high { background: #b71c1c; color: #ef9a9a; }
+
+/* ============================================================
+   ROTA GRID
+   ============================================================ */
+.rota-section {
+  background: #1a2a3a; border-radius: 12px; padding: 16px; border: 1px solid #2d4a5e;
+}
+.rota-section h3 { color: #4fc3f7; margin-bottom: 12px; font-size: 0.95rem; }
+.rota-grid { display: grid; grid-template-columns: 100px repeat(3, 1fr); gap: 4px; }
+.rota-header {
+  background: #243447; padding: 10px 8px; text-align: center;
+  font-weight: 700; font-size: 0.85rem; color: #4fc3f7; border-radius: 6px;
+}
+.rota-label {
+  background: #243447; padding: 10px 8px; font-weight: 600;
+  font-size: 0.8rem; color: #b0bec5; border-radius: 6px; display: flex; align-items: center;
+}
+.rota-cell {
+  background: #15202b; border-radius: 8px; padding: 8px; min-height: 90px;
+  cursor: pointer; transition: all 0.2s; border: 2px solid transparent; position: relative;
+}
+.rota-cell:hover { border-color: #4fc3f7; }
+.rota-cell.filled { border-color: #66bb6a; background: #1b2e1b; }
+.rota-cell.understaffed { border-color: #ef5350; background: #2e1515; }
+.rota-cell.overstaffed { border-color: #ffa726; background: #2e2515; }
+.rota-cell .worker-chip {
+  display: inline-block; padding: 3px 8px; border-radius: 12px; font-size: 0.75rem;
+  font-weight: 600; margin: 2px; cursor: pointer; transition: all 0.15s;
+}
+.rota-cell .worker-chip:hover { opacity: 0.7; transform: scale(1.05); }
+.chip-jamal { background: #1565c0; color: #bbdefb; }
+.chip-tom { background: #6a1b9a; color: #e1bee7; }
+.chip-chloe { background: #00695c; color: #b2dfdb; }
+.chip-ben { background: #e65100; color: #ffccbc; }
+.chip-lucy { background: #ad1457; color: #f8bbd0; }
+.chip-aisha { background: #0277bd; color: #b3e5fc; }
+.chip-priya { background: #2e7d32; color: #c8e6c9; }
+.chip-ryan { background: #6d4c41; color: #d7ccc8; }
+/* [UPDATED] Zara – no longer agency, just a regular flex chip */
+.chip-zara { background: #455a64; color: #cfd8dc; }
+.staff-count { position: absolute; top: 4px; right: 6px; font-size: 0.65rem; color: #78909c; }
+.required-badge { display: block; font-size: 0.65rem; color: #78909c; margin-top: 4px; }
+
+/* ============================================================
+   STAFF SELECTOR MODAL
+   ============================================================ */
+.modal-overlay {
+  display: none; position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+  background: rgba(0,0,0,0.7); z-index: 1000; justify-content: center; align-items: center;
+}
+.modal-overlay.active { display: flex; }
+.modal-box {
+  background: #1a2a3a; border-radius: 16px; padding: 24px;
+  border: 1px solid #4fc3f7; min-width: 320px; max-width: 440px;
+}
+.modal-box h3 { color: #4fc3f7; margin-bottom: 16px; }
+.staff-btn {
+  display: block; width: 100%; padding: 10px 16px; margin-bottom: 8px;
+  border: none; border-radius: 8px; font-size: 0.9rem; font-weight: 600;
+  cursor: pointer; transition: all 0.15s; text-align: left;
+}
+.staff-btn:hover { transform: translateX(4px); }
+.staff-btn:disabled { opacity: 0.35; cursor: not-allowed; transform: none; }
+.staff-btn.jamal { background: #1565c0; color: #bbdefb; }
+.staff-btn.tom { background: #6a1b9a; color: #e1bee7; }
+.staff-btn.chloe { background: #00695c; color: #b2dfdb; }
+.staff-btn.ben { background: #e65100; color: #ffccbc; }
+.staff-btn.lucy { background: #ad1457; color: #f8bbd0; }
+.staff-btn.aisha { background: #0277bd; color: #b3e5fc; }
+.staff-btn.priya { background: #2e7d32; color: #c8e6c9; }
+.staff-btn.ryan { background: #6d4c41; color: #d7ccc8; }
+.staff-btn.zara { background: #455a64; color: #cfd8dc; }
+.modal-close {
+  display: block; width: 100%; margin-top: 8px; padding: 10px;
+  background: #37474f; color: #cfd8dc; border: none; border-radius: 8px;
+  cursor: pointer; font-weight: 600;
+}
+.modal-close:hover { background: #455a64; }
+
+/* ============================================================
+   UNDERSTAFFED RESOLUTION MODAL
+   ============================================================ */
+.us-modal-box {
+  background: #1a2a3a; border-radius: 16px; padding: 24px;
+  border: 1px solid #ef5350; min-width: 360px; max-width: 520px;
+  max-height: 80vh; overflow-y: auto;
+}
+.us-modal-box h3 { color: #ef5350; margin-bottom: 16px; }
+.us-shift-item {
+  background: #15202b; border-radius: 10px; padding: 14px; margin-bottom: 10px;
+  border: 1px solid #2d4a5e;
+}
+.us-shift-item .us-label { font-weight: 700; margin-bottom: 8px; font-size: 0.9rem; }
+.us-shift-item .us-btns { display: flex; gap: 8px; }
+.us-btn {
+  flex: 1; padding: 8px 12px; border: none; border-radius: 8px;
+  font-weight: 600; font-size: 0.82rem; cursor: pointer; transition: all 0.15s;
+}
+.us-btn:hover { transform: translateY(-1px); }
+.us-btn.leave { background: #37474f; color: #cfd8dc; }
+.us-btn.leave.selected { background: #ef5350; color: #fff; }
+.us-btn.cover { background: #37474f; color: #cfd8dc; }
+.us-btn.cover.selected { background: #66bb6a; color: #0f1923; }
+.us-proceed {
+  display: block; width: 100%; margin-top: 12px; padding: 12px;
+  background: #4fc3f7; color: #0f1923; border: none; border-radius: 10px;
+  font-weight: 700; font-size: 0.95rem; cursor: pointer;
+}
+.us-proceed:disabled { opacity: 0.35; cursor: not-allowed; }
+.us-proceed:hover:not(:disabled) { background: #81d4fa; }
+
+/* ============================================================
+   WARNING PANEL
+   ============================================================ */
+.sidebar { display: flex; flex-direction: column; gap: 12px; }
+.alert-panel {
+  background: #1a2a3a; border-radius: 12px; padding: 16px;
+  border: 1px solid #2d4a5e; max-height: 360px; overflow-y: auto;
+}
+.alert-panel h3 { color: #ffa726; margin-bottom: 10px; font-size: 0.95rem; }
+.alert-item {
+  padding: 8px 12px; border-radius: 8px; margin-bottom: 6px; font-size: 0.8rem;
+  font-weight: 600; display: flex; align-items: flex-start; gap: 8px;
+  animation: slideIn 0.3s ease;
+}
+@keyframes slideIn { from { opacity: 0; transform: translateX(20px); } to { opacity: 1; transform: translateX(0); } }
+.alert-ssp { background: #1b5e20; color: #a5d6a7; }
+.alert-short { background: #e65100; color: #ffcc80; }
+.alert-guaranteed { background: #b71c1c; color: #ef9a9a; }
+.alert-understaffed { background: #880e4f; color: #f8bbd0; }
+.alert-info { background: #0d47a1; color: #90caf9; }
+.alert-escalate { background: #4a148c; color: #e1bee7; }
+.alert-split { background: #4e342e; color: #d7ccc8; }
+.alert-cover { background: #1a237e; color: #9fa8da; }
+
+/* ============================================================
+   STIMULUS EVENT PANEL
+   ============================================================ */
+.event-panel {
+  background: linear-gradient(135deg, #4a148c, #6a1b9a); border-radius: 12px;
+  padding: 16px; border: 1px solid #9c27b0;
+}
+.event-panel h3 { color: #ce93d8; margin-bottom: 8px; font-size: 0.95rem; }
+.event-panel p { font-size: 0.85rem; line-height: 1.5; }
+.event-panel.hidden { display: none; }
+
+/* ============================================================
+   HOURS TRACKER
+   ============================================================ */
+.hours-panel {
+  background: #1a2a3a; border-radius: 12px; padding: 16px; border: 1px solid #2d4a5e;
+}
+.hours-panel h3 { color: #4fc3f7; margin-bottom: 10px; font-size: 0.95rem; }
+.hours-row {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 6px 0; border-bottom: 1px solid #243447; font-size: 0.82rem;
+}
+.hours-bar-bg { width: 100px; height: 8px; background: #243447; border-radius: 4px; overflow: hidden; }
+.hours-bar { height: 100%; border-radius: 4px; transition: width 0.3s; }
+.hours-bar.ok { background: #66bb6a; }
+.hours-bar.over { background: #ffa726; }
+.hours-bar.under { background: #4fc3f7; }
+
+/* ============================================================
+   ACTION BUTTONS
+   ============================================================ */
+.action-row { display: flex; gap: 10px; margin-top: 16px; flex-wrap: wrap; }
+.btn {
+  padding: 12px 24px; border: none; border-radius: 10px; font-weight: 700;
+  font-size: 0.9rem; cursor: pointer; transition: all 0.15s; letter-spacing: 0.5px;
+}
+.btn:hover { transform: translateY(-2px); }
+.btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+.btn-primary { background: #4fc3f7; color: #0f1923; }
+.btn-secondary { background: #37474f; color: #cfd8dc; }
+
+/* ============================================================
+   GAME OVER / SUMMARY
+   ============================================================ */
+.summary-screen { display: none; text-align: center; padding: 40px; }
+.summary-screen.active { display: block; }
+.summary-screen h2 { color: #4fc3f7; font-size: 2rem; margin-bottom: 24px; }
+.summary-grid {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  gap: 16px; max-width: 800px; margin: 0 auto;
+}
+.summary-card {
+  background: #1a2a3a; border-radius: 12px; padding: 20px; border: 1px solid #2d4a5e;
+}
+.summary-card .label { font-size: 0.8rem; color: #78909c; text-transform: uppercase; }
+.summary-card .value { font-size: 2rem; font-weight: 700; margin-top: 8px; }
+.grade-display { font-size: 4rem; font-weight: 900; margin: 24px 0; }
+.grade-A { color: #66bb6a; } .grade-B { color: #4fc3f7; }
+.grade-C { color: #ffa726; } .grade-D { color: #ef5350; } .grade-F { color: #b71c1c; }
+
+/* INTRO */
+.intro-screen { text-align: center; padding: 60px 20px; }
+.intro-screen h1 { font-size: 2.5rem; color: #4fc3f7; margin-bottom: 12px; }
+.intro-screen p { font-size: 1rem; color: #b0bec5; max-width: 640px; margin: 0 auto 24px; line-height: 1.7; }
+.intro-screen .btn { font-size: 1.1rem; padding: 14px 40px; }
+.rules-box {
+  text-align: left; background: #1a2a3a; border-radius: 12px; padding: 20px 28px;
+  max-width: 640px; margin: 0 auto 24px; border: 1px solid #2d4a5e;
+  font-size: 0.85rem; line-height: 1.7; color: #b0bec5;
+}
+.rules-box h4 { color: #4fc3f7; margin-bottom: 8px; margin-top: 12px; }
+.rules-box ul { padding-left: 20px; }
+
+@media (max-width: 900px) { .main-layout { grid-template-columns: 1fr; } }
+::-webkit-scrollbar { width: 6px; }
+::-webkit-scrollbar-track { background: #0f1923; }
+::-webkit-scrollbar-thumb { background: #37474f; border-radius: 3px; }
+</style>
+</head>
+<body>
+<div class="game-container" id="app">
+
+  <!-- ========== INTRO SCREEN ========== -->
+  <div class="intro-screen" id="introScreen">
+    <h1>&#x1F5D3;&#xFE0F; Shift Scheduler</h1>
+    <p>You are the shift manager of a busy restaurant. Schedule your team across a full week while navigating sick leave, guaranteed hours, demand shocks, and policy constraints. Every decision has a trade-off.</p>
+
+    <div class="rules-box">
+      <h4>&#x1F465; Your Team</h4>
+      <ul>
+        <li><strong>Jamal</strong> &ndash; Full-time, guaranteed 35&ndash;40 hrs. Fully flexible. Prefers weekends off.</li>
+        <li><strong>Tom</strong> &ndash; Full-time, no guaranteed hours. Flexible. Prefers mornings.</li>
+        <li><strong>Chloe</strong> &ndash; Part-time, fixed 20 hrs. Mon&ndash;Fri Lunch only. Cannot be moved.</li>
+        <li><strong>Ben</strong> &ndash; Flex worker. Fri&ndash;Sun only. Good for last-minute cover.</li>
+        <li><strong>Lucy</strong> &ndash; Casual worker. Available any day. Gets reluctant after 4&ndash;5 shifts.</li>
+        <li><strong>Aisha</strong> &ndash; Part-time. Mon&ndash;Thu Dinner only. Wants more hours.</li>
+        <li><strong>Priya</strong> &ndash; Part-time. Mon&ndash;Fri Mornings only. Fixed 16 hrs.</li>
+        <li><strong>Ryan</strong> &ndash; Flexible. Thu&ndash;Sun, Lunch &amp; Dinner. Keen for extra shifts.</li>
+        <li><strong>Zara</strong> &ndash; Fully flexible. Available any day, any shift.</li>
+      </ul>
+      <h4>&#x1F4CB; Rules</h4>
+      <ul>
+        <li>Each shift (Morning / Lunch / Dinner) is <strong>4 hours</strong></li>
+        <li>Each shift requires <strong>at least 2 staff</strong> (demand may require more)</li>
+        <li>Workers should normally work <strong>one shift per day</strong>; two adjacent shifts are allowed but split shifts trigger a warning</li>
+        <li>Guaranteed hours can be adjusted &ndash; but at a <strong>cost penalty</strong></li>
+        <li>SSP applies from <strong>Day 1</strong> if sickness occurs &ndash; covering sick shifts always incurs cost</li>
+        <li>Three events will disrupt your week: a <strong>sickness</strong>, a <strong>demand surge</strong>, and a <strong>Saturday rush</strong></li>
+        <li>Understaffed shifts force a choice: <strong>leave understaffed</strong> (service hit) or <strong>call cover</strong> (cost hit)</li>
+      </ul>
+      <h4>&#x1F3AF; Goal</h4>
+      <p>Keep shifts covered, costs down, and staff happy. There is no perfect answer &ndash; only trade-offs. Good luck.</p>
+    </div>
+
+    <button class="btn btn-primary" onclick="startGame()">Start Game</button>
+  </div>
+
+  <!-- ========== GAME SCREEN ========== -->
+  <div id="gameScreen" style="display:none;">
+    <div class="top-bar">
+      <h1>&#x1F5D3;&#xFE0F; Shift Scheduler</h1>
+      <div class="day-indicator" id="dayIndicator">Monday</div>
+    </div>
+
+    <div class="score-dashboard" id="scoreDashboard">
+      <div class="score-card"><div class="label">Shifts Filled</div><div class="value good" id="scFilled">0%</div></div>
+      <div class="score-card"><div class="label">Service Penalties</div><div class="value bad" id="scService">0</div></div>
+      <div class="score-card"><div class="label">Cost Penalties</div><div class="value warn" id="scCost">0</div></div>
+      <div class="score-card"><div class="label">Short Notice</div><div class="value warn" id="scShort">0</div></div>
+      <div class="score-card"><div class="label">Warnings</div><div class="value bad" id="scWarnings">0</div></div>
+    </div>
+
+    <div class="main-layout">
+      <div class="left-col">
+        <div class="demand-panel" id="demandPanel"></div>
+        <div class="rota-section">
+          <h3>&#x1F4C5; Today's Rota <span id="rotaDayLabel"></span></h3>
+          <div class="rota-grid" id="rotaGrid"></div>
+          <div class="action-row" id="actionRow">
+            <button class="btn btn-primary" id="btnConfirm" onclick="confirmDay()">&#x2705; Confirm Day</button>
+            <button class="btn btn-secondary" id="btnFinalize" onclick="finalizeDay()" style="display:none;">&#x27A1;&#xFE0F; Finalize &amp; Next Day</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="sidebar">
+        <div class="event-panel hidden" id="eventPanel">
+          <h3>&#x26A1; Event</h3>
+          <p id="eventText"></p>
+        </div>
+        <div class="alert-panel">
+          <h3>&#x26A0;&#xFE0F; Warnings &amp; Alerts</h3>
+          <div id="alertList"></div>
+        </div>
+        <div class="hours-panel">
+          <h3>&#x23F1;&#xFE0F; Weekly Hours Tracker</h3>
+          <div id="hoursTracker"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ========== SUMMARY SCREEN ========== -->
+  <div class="summary-screen" id="summaryScreen">
+    <h2>&#x1F4CA; Week Complete!</h2>
+    <div class="grade-display" id="gradeDisplay"></div>
+    <div class="summary-grid" id="summaryGrid"></div>
+    <div style="margin-top:32px;">
+      <button class="btn btn-primary" onclick="location.reload()">&#x1F504; Play Again</button>
+    </div>
+  </div>
+</div>
+
+<!-- Staff selector modal -->
+<div class="modal-overlay" id="staffModal">
+  <div class="modal-box">
+    <h3 id="modalTitle">Assign Staff</h3>
+    <div id="modalButtons"></div>
+    <button class="modal-close" onclick="closeModal()">Cancel</button>
+  </div>
+</div>
+
+<!-- Understaffed resolution modal -->
+<div class="modal-overlay" id="understaffedModal">
+  <div class="us-modal-box">
+    <h3>&#x26A0;&#xFE0F; Understaffed Shifts Detected</h3>
+    <p style="font-size:0.82rem; color:#b0bec5; margin-bottom:14px;">Choose how to handle each understaffed shift:</p>
+    <div id="usShiftList"></div>
+    <button class="us-proceed" id="usProceed" disabled onclick="resolveUnderstaffed()">Proceed</button>
+  </div>
+</div>
+
+<script>
+/* ============================================================
+   CONSTANTS
+   ============================================================ */
+
+const DAYS = ['Monday','Tuesday','Wednesday','Thursday','Friday','Saturday','Sunday'];
+const SHIFTS = ['Morning','Lunch','Dinner'];
+const SHIFT_HOURS = 4;
+
+/* ============================================================
+   WORKERS – 9 total
+   [UPDATED] Zara is now fully flexible (no agency cost).
+   The cost of covering sickness comes from the SSP rule,
+   not from any individual worker.
+   ============================================================ */
+const WORKERS = {
+  jamal: {
+    name:'Jamal', type:'fulltime', guaranteedMin:35, guaranteedMax:40,
+    availability:'all', chipClass:'chip-jamal', btnClass:'jamal',
+    prefNote: { weekendDays: [5,6], msg: 'Jamal: working weekend (non-preferred)' }
+  },
+  tom: {
+    name:'Tom', type:'fulltime', guaranteedMin:0, guaranteedMax:40,
+    availability:'all', chipClass:'chip-tom', btnClass:'tom',
+    prefNote: { shifts: ['Dinner'], msg: 'Tom: evening shift (non-preferred)' }
+  },
+  chloe: {
+    name:'Chloe', type:'parttime', guaranteedMin:20, guaranteedMax:20,
+    availability:'chloe_fixed', chipClass:'chip-chloe', btnClass:'chloe'
+  },
+  ben: {
+    name:'Ben', type:'flex', guaranteedMin:0, guaranteedMax:36,
+    availability:'fri_sun', chipClass:'chip-ben', btnClass:'ben'
+  },
+  lucy: {
+    name:'Lucy', type:'casual', guaranteedMin:0, guaranteedMax:36,
+    availability:'all', chipClass:'chip-lucy', btnClass:'lucy'
+  },
+  aisha: {
+    name:'Aisha', type:'parttime', guaranteedMin:0, guaranteedMax:16,
+    availability:'aisha_evenings', chipClass:'chip-aisha', btnClass:'aisha',
+    prefNote: { wantsMore: true, msg: 'Aisha would appreciate additional hours' }
+  },
+  priya: {
+    name:'Priya', type:'parttime', guaranteedMin:16, guaranteedMax:16,
+    availability:'weekday_morning', chipClass:'chip-priya', btnClass:'priya'
+  },
+  ryan: {
+    name:'Ryan', type:'flex', guaranteedMin:0, guaranteedMax:24,
+    availability:'evening_weekend', chipClass:'chip-ryan', btnClass:'ryan',
+    prefNote: { wantsMore: true, msg: 'Ryan is keen to pick up extra shifts' }
+  },
+  /* [UPDATED] Zara – fully flexible, no agency premium */
+  zara: {
+    name:'Zara', type:'flex', guaranteedMin:0, guaranteedMax:20,
+    availability:'all', chipClass:'chip-zara', btnClass:'zara'
+  }
+};
+
+/* Base demand per day */
+const BASE_DEMAND = {
+  Monday:    { Morning:2, Lunch:2, Dinner:2 },
+  Tuesday:   { Morning:2, Lunch:2, Dinner:2 },
+  Wednesday: { Morning:2, Lunch:2, Dinner:2 },
+  Thursday:  { Morning:2, Lunch:3, Dinner:3 },
+  Friday:    { Morning:2, Lunch:3, Dinner:3 },
+  Saturday:  { Morning:3, Lunch:3, Dinner:3 },
+  Sunday:    { Morning:2, Lunch:3, Dinner:3 }
+};
+
+/* Fixed weekly events – only 3.
+   Cost of covering sickness comes from the SSP rule itself,
+   not from which worker you use to cover. */
+const WEEKLY_EVENTS = {
+  1: {
+    id:'sickness', label:'\uD83E\uDD12 Staff Sickness',
+    desc:'One of your confirmed staff has called in sick! Their shifts are now uncovered.',
+    modifiers:{}, isSickness:true
+  },
+  3: {
+    id:'demand_surge', label:'\uD83D\uDCC8 Midweek Demand Surge',
+    desc:'Unexpected demand increase \u2013 lunch and dinner both busier than forecast.',
+    modifiers:{ Lunch:1, Dinner:1 }, isSickness:false
+  },
+  5: {
+    id:'saturday_rush', label:'\uD83D\uDD25 Saturday Rush!',
+    desc:'Major footfall spike across all shifts \u2013 brace yourselves!',
+    modifiers:{ Morning:1, Lunch:1, Dinner:2 }, isSickness:false
+  }
+};
+
+/* ============================================================
+   GAME STATE
+   ============================================================ */
+
+let state = {};
+
+function freshState() {
+  return {
+    currentDayIndex: 0,
+    phase: 'assign',
+    rota: {},
+    confirmedRota: {},
+    effectiveDemand: {},
+    weeklyHours: {},
+    lockedHours: {},
+    currentEvent: null,
+    sickWorker: null,
+    lucyShiftCount: 0,
+    finalizedDays: new Set(),
+    allWarnings: [],
+    dayWarnings: [],
+    dayChangeCount: 0,
+    coveredShifts: new Set(),
+    pendingUnderstaffed: [],
+    score: {
+      shiftsFilled: 0,
+      totalShifts: 0,
+      servicePenalties: 0,
+      costPenalties: 0,
+      shortNoticeChanges: 0,
+      splitShifts: 0,
+      totalWarnings: 0
+    }
+  };
+}
+
+/* ============================================================
+   INITIALIZATION
+   ============================================================ */
+
+function startGame() {
+  document.getElementById('introScreen').style.display = 'none';
+  document.getElementById('gameScreen').style.display = 'block';
+  initState();
+  renderDay();
+}
+
+function initState() {
+  state = freshState();
+  for (let wk of Object.keys(WORKERS)) {
+    state.weeklyHours[wk] = 0;
+    state.lockedHours[wk] = 0;
+  }
+  for (let d of DAYS) {
+    state.rota[d] = {};
+    state.confirmedRota[d] = {};
+    for (let s of SHIFTS) {
+      state.rota[d][s] = [];
+      state.confirmedRota[d][s] = [];
+    }
+    state.effectiveDemand[d] = { ...BASE_DEMAND[d] };
+  }
+}
+
+/* ============================================================
+   RENDERING
+   ============================================================ */
+
+function renderDay() {
+  const day = DAYS[state.currentDayIndex];
+  document.getElementById('dayIndicator').textContent = `${day} (Day ${state.currentDayIndex + 1}/7)`;
+  document.getElementById('rotaDayLabel').textContent = `\u2013 ${day}`;
+  renderDemand();
+  renderRotaGrid();
+  renderHoursTracker();
+  renderAlerts();
+  updateScoreDisplay();
+  updateButtons();
+}
+
+function renderDemand() {
+  const day = DAYS[state.currentDayIndex];
+  const demand = state.effectiveDemand[day];
+  let html = `<h3>\uD83D\uDCCA Demand Forecast \u2013 ${day}</h3><div class="demand-row">`;
+  for (let s of SHIFTS) {
+    const d = Math.max(demand[s], 1);
+    let cls = 'demand-low';
+    if (d >= 4) cls = 'demand-high';
+    else if (d >= 3) cls = 'demand-med';
+    html += `<div class="demand-badge ${cls}">${s}: ${d} staff needed</div>`;
+  }
+  html += '</div>';
+  document.getElementById('demandPanel').innerHTML = html;
+}
+
+function renderRotaGrid() {
+  const day = DAYS[state.currentDayIndex];
+  const demand = state.effectiveDemand[day];
+  let html = '<div class="rota-header"></div>';
+  for (let s of SHIFTS) {
+    html += `<div class="rota-header">${s}<br><span style="font-size:0.7rem;color:#78909c;">(4 hrs)</span></div>`;
+  }
+  html += `<div class="rota-label">${day}</div>`;
+  for (let s of SHIFTS) {
+    const workers = state.rota[day][s];
+    const needed = Math.max(demand[s], 1);
+    const count = workers.length;
+    const isCovered = state.coveredShifts.has(`${day}-${s}`);
+    let cls = '';
+    if (count >= needed || isCovered) cls = count > needed ? 'overstaffed' : 'filled';
+    else cls = 'understaffed';
+    if (count > 0 && count >= needed) cls = count > needed ? 'overstaffed' : 'filled';
+
+    html += `<div class="rota-cell ${cls}" onclick="openAssignModal('${day}','${s}')">`;
+    html += `<span class="staff-count">${count}/${needed}</span>`;
+    for (let w of workers) {
+      html += `<span class="worker-chip ${WORKERS[w].chipClass}" onclick="event.stopPropagation(); removeWorker('${day}','${s}','${w}')">${WORKERS[w].name} \u2715</span>`;
+    }
+    if (count < needed && !isCovered) {
+      html += `<span class="required-badge">\u26A0 Need ${needed - count} more</span>`;
+    }
+    if (isCovered && count < needed) {
+      html += `<span class="required-badge" style="color:#66bb6a;">\u2713 Cover called</span>`;
+    }
+    html += '</div>';
+  }
+  document.getElementById('rotaGrid').innerHTML = html;
+}
+
+function renderHoursTracker() {
+  let html = '';
+  for (let wk of Object.keys(WORKERS)) {
+    const w = WORKERS[wk];
+    const hrs = state.weeklyHours[wk];
+    const locked = state.lockedHours[wk];
+    const max = w.guaranteedMax || 40;
+    const pct = Math.min((hrs / max) * 100, 100);
+    let barCls = 'under';
+    if (hrs > max) barCls = 'over';
+    else if (w.guaranteedMin > 0 && hrs >= w.guaranteedMin) barCls = 'ok';
+    else if (w.guaranteedMin === 0 && hrs > 0) barCls = 'ok';
+    const minLabel = w.guaranteedMin > 0 ? `${w.guaranteedMin}\u2013` : '0\u2013';
+    html += `<div class="hours-row">
+      <span>${w.name}</span>
+      <span>${hrs}h / ${minLabel}${max}h${locked > 0 ? ` (\uD83D\uDD12${locked}h)` : ''}</span>
+      <div class="hours-bar-bg"><div class="hours-bar ${barCls}" style="width:${pct}%;"></div></div>
+    </div>`;
+  }
+  document.getElementById('hoursTracker').innerHTML = html;
+}
+
+function renderAlerts() {
+  const list = document.getElementById('alertList');
+  const all = [...state.allWarnings].reverse();
+  let html = '';
+  for (let a of all) {
+    html += `<div class="alert-item ${a.cls}">${a.icon} <span>${a.text}</span></div>`;
+  }
+  if (all.length === 0) html = '<div style="color:#78909c; font-size:0.8rem;">No warnings yet.</div>';
+  list.innerHTML = html;
+}
+
+function updateButtons() {
+  const btnConfirm = document.getElementById('btnConfirm');
+  const btnFinalize = document.getElementById('btnFinalize');
+  if (state.phase === 'assign') {
+    btnConfirm.style.display = '';
+    btnConfirm.disabled = false;
+    btnFinalize.style.display = 'none';
+  } else if (state.phase === 'respond') {
+    btnConfirm.style.display = 'none';
+    btnFinalize.style.display = '';
+  } else {
+    btnConfirm.style.display = 'none';
+    btnFinalize.style.display = 'none';
+  }
+}
+
+function updateScoreDisplay() {
+  const s = state.score;
+  const pct = s.totalShifts > 0 ? Math.round((s.shiftsFilled / s.totalShifts) * 100) : 0;
+  document.getElementById('scFilled').textContent = `${pct}%`;
+  document.getElementById('scService').textContent = s.servicePenalties;
+  document.getElementById('scCost').textContent = s.costPenalties;
+  document.getElementById('scShort').textContent = s.shortNoticeChanges;
+  document.getElementById('scWarnings').textContent = s.totalWarnings;
+}
+
+/* ============================================================
+   MODAL – STAFF ASSIGNMENT
+   ============================================================ */
+
+let _modalDay = null, _modalShift = null;
+
+function openAssignModal(day, shift) {
+  _modalDay = day;
+  _modalShift = shift;
+  document.getElementById('modalTitle').textContent = `Assign to ${day} ${shift}`;
+  const current = state.rota[day][shift];
+  let html = '';
+  for (let wk of Object.keys(WORKERS)) {
+    const w = WORKERS[wk];
+    const alreadyAssigned = current.includes(wk);
+    const available = isWorkerAvailable(wk, day, shift);
+
+    /* Max 2 shifts per worker per day */
+    let maxedOut = false;
+    if (!alreadyAssigned && available) {
+      let todayCount = 0;
+      for (let s of SHIFTS) { if (state.rota[day][s].includes(wk)) todayCount++; }
+      if (todayCount >= 2) maxedOut = true;
+    }
+
+    const disabled = alreadyAssigned || !available || maxedOut;
+    let reason = '';
+    if (alreadyAssigned) reason = ' (already assigned)';
+    else if (maxedOut) reason = ' (max 2 shifts/day)';
+    else if (!available) reason = ` (${getUnavailableReason(wk, day, shift)})`;
+
+    html += `<button class="staff-btn ${w.btnClass}"${disabled ? ' disabled' : ''} onclick="assignShift('${wk}')">${w.name}${reason}</button>`;
+  }
+  document.getElementById('modalButtons').innerHTML = html;
+  document.getElementById('staffModal').classList.add('active');
+}
+
+function closeModal() {
+  document.getElementById('staffModal').classList.remove('active');
+}
+
+/* ============================================================
+   WORKER AVAILABILITY
+   ============================================================ */
+
+function isWorkerAvailable(wk, day, shift) {
+  const w = WORKERS[wk];
+  const dayIdx = DAYS.indexOf(day);
+
+  /* Chloe: Mon-Fri Lunch only */
+  if (w.availability === 'chloe_fixed') {
+    if (dayIdx > 4 || shift !== 'Lunch') return false;
+  }
+  /* Ben: Fri-Sun only */
+  if (w.availability === 'fri_sun') {
+    if (dayIdx < 4) return false;
+  }
+  /* Aisha: Mon-Thu Dinner only */
+  if (w.availability === 'aisha_evenings') {
+    if (dayIdx > 3 || shift !== 'Dinner') return false;
+  }
+  /* Priya: Mon-Fri Morning only */
+  if (w.availability === 'weekday_morning') {
+    if (dayIdx > 4 || shift !== 'Morning') return false;
+  }
+  /* Ryan: Thu-Sun, Lunch & Dinner only */
+  if (w.availability === 'evening_weekend') {
+    if (dayIdx < 3 || shift === 'Morning') return false;
+  }
+  /* Sick worker unavailable */
+  if (state.sickWorker === wk) return false;
+
+  /* Weekly hours cap */
+  const projectedHours = state.weeklyHours[wk] + SHIFT_HOURS;
+  if (projectedHours > (w.guaranteedMax || 40) + 4) return false;
+
+  return true;
+}
+
+function getUnavailableReason(wk, day, shift) {
+  const w = WORKERS[wk];
+  const dayIdx = DAYS.indexOf(day);
+  if (state.sickWorker === wk) return 'off sick';
+  if (w.availability === 'chloe_fixed') {
+    if (dayIdx > 4) return 'Mon\u2013Fri only';
+    if (shift !== 'Lunch') return 'Lunch only';
+  }
+  if (w.availability === 'fri_sun' && dayIdx < 4) return 'Fri\u2013Sun only';
+  if (w.availability === 'aisha_evenings') {
+    if (dayIdx > 3) return 'Mon\u2013Thu only';
+    if (shift !== 'Dinner') return 'Dinner only';
+  }
+  if (w.availability === 'weekday_morning') {
+    if (dayIdx > 4) return 'Mon\u2013Fri only';
+    if (shift !== 'Morning') return 'Morning only';
+  }
+  if (w.availability === 'evening_weekend') {
+    if (dayIdx < 3) return 'Thu\u2013Sun only';
+    if (shift === 'Morning') return 'Lunch/Dinner only';
+  }
+  return 'max hours reached';
+}
+
+/* ============================================================
+   CORE GAME ACTIONS
+   ============================================================ */
+
+/**
+ * assignShift – add worker to a shift.
+ * Handles: split-shift detection, Lucy reluctance,
+ *          soft preference warnings.
+ * [UPDATED] No per-worker cost logic – sickness cost
+ *           comes from the SSP rule in evaluateRules().
+ */
+function assignShift(wk) {
+  const day = _modalDay;
+  const shift = _modalShift;
+  if (state.rota[day][shift].includes(wk)) { closeModal(); return; }
+
+  const w = WORKERS[wk];
+  const dayIdx = DAYS.indexOf(day);
+  const shiftIdx = SHIFTS.indexOf(shift);
+
+  /* --- Split-shift detection --- */
+  let existingShifts = [];
+  for (let si = 0; si < SHIFTS.length; si++) {
+    if (state.rota[day][SHIFTS[si]].includes(wk)) existingShifts.push(si);
+  }
+  if (existingShifts.length === 1) {
+    const gap = Math.abs(existingShifts[0] - shiftIdx);
+    if (gap > 1) {
+      addWarning('alert-split', '\u26A0\uFE0F', `Split shift \u2013 ${w.name} assigned non-adjacent shifts on ${day} (undesirable working pattern)`);
+      state.score.splitShifts++;
+    }
+  }
+
+  /* --- Lucy reluctance escalation --- */
+  if (wk === 'lucy') {
+    const newCount = state.lucyShiftCount + 1;
+    if (newCount >= 6) {
+      addWarning('alert-escalate', '\uD83D\uDD3A', `Lucy has ${newCount} shifts this week \u2013 she may refuse additional shifts`);
+    } else if (newCount >= 4) {
+      addWarning('alert-short', '\u26A0\uFE0F', `Lucy has ${newCount} shifts this week \u2013 showing reluctance`);
+    }
+    state.lucyShiftCount = newCount;
+  }
+
+  /* --- Soft preference warnings (info only, no penalty) --- */
+  if (w.prefNote) {
+    if (w.prefNote.weekendDays && w.prefNote.weekendDays.includes(dayIdx)) {
+      addWarning('alert-info', '\uD83D\uDCA1', w.prefNote.msg);
+    }
+    if (w.prefNote.shifts && w.prefNote.shifts.includes(shift)) {
+      addWarning('alert-info', '\uD83D\uDCA1', w.prefNote.msg);
+    }
+  }
+
+  /* Add worker to shift */
+  state.rota[day][shift].push(wk);
+  state.weeklyHours[wk] += SHIFT_HOURS;
+
+  /* Short-notice change detection (respond phase) */
+  if (state.phase === 'respond') {
+    if (!state.confirmedRota[day][shift].includes(wk)) {
+      triggerShortNoticeChange(`Added ${w.name} to ${day} ${shift}`);
+    }
+  }
+
+  closeModal();
+  renderDay();
+}
+
+/**
+ * removeWorker – remove worker from shift.
+ * Guaranteed hours = soft constraint (warn + cost, always allow).
+ */
+function removeWorker(day, shift, wk) {
+  const w = WORKERS[wk];
+  const idx = state.rota[day][shift].indexOf(wk);
+  if (idx === -1) return;
+
+  /* Chloe cannot be moved */
+  if (wk === 'chloe') {
+    addWarning('alert-guaranteed', '\uD83D\uDD12', 'Chloe has a fixed schedule \u2013 she cannot be removed');
+    return;
+  }
+
+  /* Soft guaranteed hours – warn + penalty, but always allow */
+  const afterHours = state.weeklyHours[wk] - SHIFT_HOURS;
+  if (w.guaranteedMin > 0 && afterHours < w.guaranteedMin && state.lockedHours[wk] > 0) {
+    addWarning('alert-guaranteed', '\u26A0\uFE0F', `Guaranteed hours commitment \u2013 adjustment creates cost or risk (${w.name} drops to ${afterHours}h / min ${w.guaranteedMin}h)`);
+    state.score.costPenalties++;
+  }
+
+  /* Actually remove */
+  state.rota[day][shift].splice(idx, 1);
+  state.weeklyHours[wk] -= SHIFT_HOURS;
+
+  /* Lucy shift count adjustment */
+  if (wk === 'lucy') state.lucyShiftCount = Math.max(0, state.lucyShiftCount - 1);
+
+  /* Short-notice change (respond phase) */
+  if (state.phase === 'respond') {
+    if (state.confirmedRota[day][shift].includes(wk)) {
+      triggerShortNoticeChange(`Removed ${w.name} from ${day} ${shift}`);
+    }
+  }
+
+  renderDay();
+}
+
+/* ============================================================
+   PHASE TRANSITIONS
+   ============================================================ */
+
+/**
+ * confirmDay – snapshot rota, fire event if applicable, enter respond phase.
+ */
+function confirmDay() {
+  const day = DAYS[state.currentDayIndex];
+  for (let s of SHIFTS) {
+    state.confirmedRota[day][s] = [...state.rota[day][s]];
+  }
+  state.dayChangeCount = 0;
+  state.phase = 'respond';
+
+  /* Event fires only on specific days */
+  const event = WEEKLY_EVENTS[state.currentDayIndex];
+  if (event) {
+    applyEvent(event);
+  } else {
+    document.getElementById('eventPanel').classList.add('hidden');
+  }
+
+  renderDay();
+}
+
+/**
+ * applyEvent – apply the day's fixed event.
+ * Sickness removes a random non-flex, non-casual confirmed worker.
+ */
+function applyEvent(event) {
+  const day = DAYS[state.currentDayIndex];
+  state.currentEvent = event;
+
+  /* Apply demand modifiers */
+  for (let s of SHIFTS) {
+    if (event.modifiers[s]) {
+      state.effectiveDemand[day][s] = Math.max(1, state.effectiveDemand[day][s] + event.modifiers[s]);
+    }
+  }
+
+  /* Handle sickness – pick a random non-flex, non-casual confirmed worker */
+  if (event.isSickness) {
+    const todayWorkers = new Set();
+    for (let s of SHIFTS) {
+      for (let w of state.rota[day][s]) {
+        if (WORKERS[w].type !== 'flex' && WORKERS[w].type !== 'casual') {
+          todayWorkers.add(w);
+        }
+      }
+    }
+    const candidates = [...todayWorkers];
+    if (candidates.length > 0) {
+      const sickWk = candidates[Math.floor(Math.random() * candidates.length)];
+      state.sickWorker = sickWk;
+      for (let s of SHIFTS) {
+        const idx = state.rota[day][s].indexOf(sickWk);
+        if (idx !== -1) {
+          state.rota[day][s].splice(idx, 1);
+          state.weeklyHours[sickWk] -= SHIFT_HOURS;
+        }
+      }
+      addWarning('alert-ssp', '\uD83E\uDD12', `${WORKERS[sickWk].name} has called in sick! Their shifts are uncovered.`);
+    }
+  }
+
+  /* Show event panel */
+  const ep = document.getElementById('eventPanel');
+  ep.classList.remove('hidden');
+  let eventHtml = `<strong>${event.label}</strong><br>${event.desc}`;
+  if (state.sickWorker) {
+    eventHtml += `<br><br>\u26A0\uFE0F <strong>${WORKERS[state.sickWorker].name}</strong> is off sick today!`;
+  }
+  document.getElementById('eventText').innerHTML = eventHtml;
+  addWarning('alert-info', '\u26A1', `Event: ${event.label}`);
+}
+
+/**
+ * finalizeDay – check for understaffed shifts, then evaluate and advance.
+ */
+function finalizeDay() {
+  const day = DAYS[state.currentDayIndex];
+  const demand = state.effectiveDemand[day];
+
+  /* Detect understaffed shifts */
+  state.pendingUnderstaffed = [];
+  for (let s of SHIFTS) {
+    const count = state.rota[day][s].length;
+    const needed = Math.max(demand[s], 1);
+    const key = `${day}-${s}`;
+    if (count < needed && !state.coveredShifts.has(key)) {
+      state.pendingUnderstaffed.push({ day, shift: s, have: count, need: needed, choice: null });
+    }
+  }
+
+  if (state.pendingUnderstaffed.length > 0) {
+    showUnderstaffedModal();
+  } else {
+    proceedToNextDay();
+  }
+}
+
+/* ============================================================
+   UNDERSTAFFED RESOLUTION MODAL
+   ============================================================ */
+
+function showUnderstaffedModal() {
+  const listEl = document.getElementById('usShiftList');
+  let html = '';
+  state.pendingUnderstaffed.forEach((item, i) => {
+    html += `<div class="us-shift-item">
+      <div class="us-label">${item.day} ${item.shift} \u2014 ${item.have}/${item.need} staff</div>
+      <div class="us-btns">
+        <button class="us-btn leave" id="usLeave${i}" onclick="usChoose(${i},'leave')">
+          Leave Understaffed<br><span style="font-size:0.7rem;">Service penalty</span>
+        </button>
+        <button class="us-btn cover" id="usCover${i}" onclick="usChoose(${i},'cover')">
+          Call Cover<br><span style="font-size:0.7rem;">Cost penalty</span>
+        </button>
+      </div>
+    </div>`;
+  });
+  listEl.innerHTML = html;
+  document.getElementById('usProceed').disabled = true;
+  document.getElementById('understaffedModal').classList.add('active');
+}
+
+function usChoose(index, choice) {
+  state.pendingUnderstaffed[index].choice = choice;
+  const leaveBtn = document.getElementById(`usLeave${index}`);
+  const coverBtn = document.getElementById(`usCover${index}`);
+  leaveBtn.className = `us-btn leave${choice === 'leave' ? ' selected' : ''}`;
+  coverBtn.className = `us-btn cover${choice === 'cover' ? ' selected' : ''}`;
+  const allChosen = state.pendingUnderstaffed.every(item => item.choice !== null);
+  document.getElementById('usProceed').disabled = !allChosen;
+}
+
+function resolveUnderstaffed() {
+  for (let item of state.pendingUnderstaffed) {
+    const key = `${item.day}-${item.shift}`;
+    if (item.choice === 'leave') {
+      state.score.servicePenalties++;
+      addWarning('alert-understaffed', '\u274C', `Shift understaffed \u2013 reduced team capacity (${item.day} ${item.shift})`);
+    } else {
+      state.score.costPenalties++;
+      state.coveredShifts.add(key);
+      addWarning('alert-cover', '\uD83D\uDCB0', `Additional shift offered at short notice (${item.day} ${item.shift}) \u2013 cost penalty`);
+    }
+  }
+  state.pendingUnderstaffed = [];
+  document.getElementById('understaffedModal').classList.remove('active');
+  proceedToNextDay();
+}
+
+/**
+ * proceedToNextDay – lock hours, evaluate, advance.
+ */
+function proceedToNextDay() {
+  const day = DAYS[state.currentDayIndex];
+
+  evaluateRules(day);
+
+  /* Lock this day's hours */
+  state.finalizedDays.add(day);
+  for (let s of SHIFTS) {
+    for (let wk of state.rota[day][s]) {
+      state.lockedHours[wk] += SHIFT_HOURS;
+    }
+  }
+
+  /* Clear sickness */
+  state.sickWorker = null;
+  document.getElementById('eventPanel').classList.add('hidden');
+
+  /* Advance */
+  state.currentDayIndex++;
+  if (state.currentDayIndex >= 7) {
+    endWeekEvaluation();
+    showSummary();
+    return;
+  }
+
+  state.phase = 'assign';
+  state.dayChangeCount = 0;
+  state.currentEvent = null;
+  renderDay();
+}
+
+/* ============================================================
+   RULES ENGINE
+   The SSP rule triggers cost whenever someone covers a sick
+   worker's shift – regardless of WHO does the covering.
+   ============================================================ */
+
+function evaluateRules(day) {
+  const demand = state.effectiveDemand[day];
+
+  /* 1. Staffing levels */
+  for (let s of SHIFTS) {
+    const workers = state.rota[day][s];
+    const needed = Math.max(demand[s], 1);
+    const key = `${day}-${s}`;
+    state.score.totalShifts++;
+    if (workers.length >= needed || state.coveredShifts.has(key)) {
+      state.score.shiftsFilled++;
+    }
+  }
+
+  /* 2. SSP check – covering sickness always costs, whoever does it */
+  if (state.currentEvent && state.currentEvent.isSickness && state.sickWorker) {
+    const confirmed = state.confirmedRota[day];
+    let coverFound = false;
+    for (let s of SHIFTS) {
+      const newWorkers = state.rota[day][s].filter(w => !confirmed[s].includes(w));
+      if (newWorkers.length > 0) { coverFound = true; break; }
+    }
+    if (coverFound) {
+      addWarning('alert-ssp', '\u2705', `SSP applies from Day 1 \u2013 additional cost pressure (covering for ${WORKERS[state.sickWorker].name})`);
+      state.score.costPenalties++;
+    }
+  }
+
+  /* 3. Guaranteed hours progress (late week) */
+  if (state.currentDayIndex >= 4) {
+    for (let wk of Object.keys(WORKERS)) {
+      const w = WORKERS[wk];
+      if (w.guaranteedMin <= 0) continue;
+      const remaining = 6 - state.currentDayIndex;
+      const maxAdd = remaining * 2 * SHIFT_HOURS;
+      if (state.weeklyHours[wk] + maxAdd < w.guaranteedMin) {
+        addWarning('alert-guaranteed', '\u26A0\uFE0F', `${w.name} at risk of falling below guaranteed hours (${state.weeklyHours[wk]}h / min ${w.guaranteedMin}h)`);
+      }
+    }
+  }
+
+  /* 4. Wants-more-hours hints (midweek) */
+  if (state.currentDayIndex === 3) {
+    for (let wk of Object.keys(WORKERS)) {
+      const w = WORKERS[wk];
+      if (w.prefNote && w.prefNote.wantsMore && state.weeklyHours[wk] < 8) {
+        addWarning('alert-info', '\uD83D\uDCA1', `${w.name}: ${w.prefNote.msg} (currently ${state.weeklyHours[wk]}h)`);
+      }
+    }
+  }
+}
+
+/**
+ * triggerShortNoticeChange – warn on post-confirm changes.
+ */
+function triggerShortNoticeChange(detail) {
+  state.dayChangeCount++;
+  state.score.shortNoticeChanges++;
+  addWarning('alert-short', '\u26A0\uFE0F', `Short notice change \u2013 potential compensation required (${detail})`);
+  if (state.dayChangeCount > 1) {
+    addWarning('alert-escalate', '\uD83D\uDD3A', `Multiple short notice changes increasing operational pressure (${state.dayChangeCount} changes today)`);
+  }
+}
+
+/* ============================================================
+   WARNING SYSTEM
+   ============================================================ */
+
+function addWarning(cls, icon, text) {
+  const w = { cls, icon, text, day: DAYS[state.currentDayIndex] || 'Summary' };
+  state.allWarnings.push(w);
+  state.dayWarnings.push(w);
+  state.score.totalWarnings++;
+  renderAlerts();
+  updateScoreDisplay();
+}
+
+function showWarnings(warnings) {
+  for (let w of warnings) addWarning(w.cls, w.icon, w.text);
+}
+
+/* ============================================================
+   END-OF-WEEK EVALUATION
+   ============================================================ */
+
+function endWeekEvaluation() {
+  for (let wk of Object.keys(WORKERS)) {
+    const w = WORKERS[wk];
+    const hrs = state.weeklyHours[wk];
+    if (w.guaranteedMin > 0 && hrs < w.guaranteedMin) {
+      addWarning('alert-guaranteed', '\u274C', `${w.name} ended at ${hrs}h \u2013 below guaranteed minimum of ${w.guaranteedMin}h. Compensation required!`);
+      state.score.costPenalties++;
+    } else if (hrs > w.guaranteedMax && w.guaranteedMax > 0) {
+      addWarning('alert-short', '\u26A0\uFE0F', `${w.name} worked ${hrs}h \u2013 exceeds maximum of ${w.guaranteedMax}h. Overtime costs.`);
+      state.score.costPenalties++;
+    } else if (w.guaranteedMin > 0) {
+      addWarning('alert-info', '\u2705', `${w.name}: ${hrs}h \u2013 within range \u2713`);
+    }
+  }
+}
+
+/* ============================================================
+   SUMMARY / GAME OVER
+   ============================================================ */
+
+function showSummary() {
+  document.getElementById('gameScreen').style.display = 'none';
+  const screen = document.getElementById('summaryScreen');
+  screen.classList.add('active');
+
+  const s = state.score;
+  const pct = s.totalShifts > 0 ? Math.round((s.shiftsFilled / s.totalShifts) * 100) : 0;
+
+  /* Simple grade */
+  let points = pct;
+  points -= s.servicePenalties * 5;
+  points -= s.costPenalties * 3;
+  points -= s.shortNoticeChanges * 2;
+  points -= s.splitShifts * 1;
+
+  let grade = 'F', gradeCls = 'grade-F';
+  if (points >= 85) { grade = 'A'; gradeCls = 'grade-A'; }
+  else if (points >= 70) { grade = 'B'; gradeCls = 'grade-B'; }
+  else if (points >= 55) { grade = 'C'; gradeCls = 'grade-C'; }
+  else if (points >= 35) { grade = 'D'; gradeCls = 'grade-D'; }
+
+  document.getElementById('gradeDisplay').className = `grade-display ${gradeCls}`;
+  document.getElementById('gradeDisplay').textContent = `Grade: ${grade} (${Math.max(points, 0)} pts)`;
+
+  function card(label, value, cls) {
+    return `<div class="summary-card"><div class="label">${label}</div><div class="value ${cls}">${value}</div></div>`;
+  }
+
+  document.getElementById('summaryGrid').innerHTML =
+      card('Shifts Filled', `${pct}%`, pct >= 80 ? 'good' : 'bad')
+    + card('Service Penalties', s.servicePenalties, s.servicePenalties <= 1 ? 'good' : 'bad')
+    + card('Cost Penalties', s.costPenalties, s.costPenalties <= 2 ? 'good' : 'warn')
+    + card('Short Notice Changes', s.shortNoticeChanges, s.shortNoticeChanges <= 3 ? 'good' : 'warn')
+    + card('Split Shifts', s.splitShifts, s.splitShifts === 0 ? 'good' : 'warn')
+    + card('Total Warnings', s.totalWarnings, s.totalWarnings <= 10 ? 'good' : 'warn');
+}
+</script>
+</body>
+</html>
